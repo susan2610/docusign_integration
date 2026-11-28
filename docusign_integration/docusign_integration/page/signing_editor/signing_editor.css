@@ -1,0 +1,102 @@
+.signing-editor {
+    padding: 16px;
+}
+
+.signing-editor-toolbar {
+    display: flex;
+    align-items: end;
+    flex-wrap: wrap;
+    gap: 20px;
+    padding: 16px;
+    margin-bottom: 20px;
+    background: var(--card-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+}
+
+.signing-editor-toolbar label {
+    display: block;
+    margin-bottom: 6px;
+    font-weight: 600;
+}
+
+.signing-editor-toolbar button {
+    margin-right: 6px;
+}
+
+.signing-editor-workspace {
+    min-height: 600px;
+    padding: 20px;
+    overflow: auto;
+    background: var(--subtle-fg);
+    border-radius: 8px;
+}
+
+#signing-pdf-preview {
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+}
+
+#signing-pdf-preview canvas {
+    max-width: 100%;
+    height: auto;
+    background: white;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+
+.signing-pdf-page {
+    position: relative;
+    display: inline-block;
+    line-height: 0;
+    background: white;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+
+.signing-pdf-page canvas {
+    display: block;
+    max-width: 100%;
+    height: auto;
+}
+
+.signing-field {
+    position: absolute;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    padding: 4px 18px 4px 4px;
+    border: 2px solid;
+    border-radius: 4px;
+    font-size: 12px;
+    line-height: normal;
+    font-weight: 600;
+    cursor: move;
+    user-select: none;
+    touch-action: none;
+    overflow: hidden;
+}
+
+.signing-field.signer-1 {
+    color: #155eef;
+    background: rgba(21, 94, 239, 0.12);
+    border-color: #155eef;
+}
+
+.signing-field.signer-2 {
+    color: #b54708;
+    background: rgba(181, 71, 8, 0.12);
+    border-color: #b54708;
+}
+
+.signing-field-resize {
+    position: absolute;
+    right: 2px;
+    bottom: 2px;
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    background: currentColor;
+    cursor: nwse-resize;
+}

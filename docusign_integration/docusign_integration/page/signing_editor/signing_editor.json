@@ -1,0 +1,13 @@
+{
+ "doctype": "Page",
+ "name": "signing-editor",
+ "page_name": "signing-editor",
+ "title": "Documenso Signing Editor",
+ "module": "Docusign Integration",
+ "standard": "Yes",
+ "roles": [
+  {
+   "role": "System Manager"
+  }
+ ]
+}

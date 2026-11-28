@@ -1,0 +1,29 @@
+<div class="signing-editor">
+    <div class="signing-editor-toolbar">
+        <div>
+            <label>Signature Request</label>
+            <div id="signature-request-link"></div>
+        </div>
+        <div>
+            <label for="signing-pdf-upload">Upload PDF</label>
+            <input type="file" id="signing-pdf-upload" accept="application/pdf">
+        </div>
+        <div>
+            <label for="signing-signer">Select signer</label>
+            <select id="signing-signer">
+                <option value="1">Signer 1</option>
+                <option value="2">Signer 2</option>
+            </select>
+        </div>
+        <div>
+            <button class="btn btn-default" id="add-signature-field">Add Signature</button>
+            <button class="btn btn-default" id="add-date-field">Add Date</button>
+            <button class="btn btn-primary" id="save-signing-layout">Save Layout</button>
+        </div>
+    </div>
+    <div class="signing-editor-workspace">
+        <div id="signing-pdf-preview">
+            <p class="text-muted">Upload a PDF to begin placing signing fields.</p>
+        </div>
+    </div>
+</div>
