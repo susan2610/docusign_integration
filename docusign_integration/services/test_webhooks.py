@@ -190,3 +190,46 @@ class TestCompletedWebhook(unittest.TestCase):
         update_contract.assert_called_once_with(
             signature_request, "DOCUMENT_COMPLETED"
         )
+
+    @patch(
+        "docusign_integration.services.webhooks.update_contract_status_for_event"
+    )
+    @patch("docusign_integration.services.webhooks.retrieve_signed_pdf")
+    @patch("docusign_integration.services.webhooks.frappe.get_doc")
+    @patch("docusign_integration.services.webhooks.frappe.get_all")
+    @patch("docusign_integration.services.webhooks.frappe.get_single")
+    def test_duplicate_completed_event_does_not_retrieve_signed_pdf(
+        self,
+        get_single,
+        get_all,
+        get_doc,
+        retrieve_pdf,
+        update_contract,
+    ):
+        request = Mock()
+        request.headers = {"X-Documenso-Secret": "test-secret"}
+        request.get_data.return_value = (
+            '{"event": "DOCUMENT_COMPLETED", '
+            '"payload": {"envelopeId": "ENV-001"}}'
+        )
+        frappe.local.request = request
+
+        settings = Mock()
+        settings.get_password.return_value = "test-secret"
+        get_single.return_value = settings
+
+        request_row = Mock()
+        request_row.name = "SR-001"
+        get_all.return_value = [request_row]
+
+        signature_request = Mock()
+        signature_request.status = "Completed"
+        signature_request.signed_document = "/private/files/SR-001-signed.pdf"
+        get_doc.return_value = signature_request
+
+        result = receive_documenso_webhook()
+
+        self.assertTrue(result["ignored"])
+        retrieve_pdf.assert_not_called()
+        signature_request.save.assert_not_called()
+        update_contract.assert_not_called()
