@@ -1,9 +1,8 @@
-
 import hmac
 import frappe
 from frappe.utils import now_datetime
 from frappe.utils.data import parse_json
-
+from .documents import retrieve_signed_pdf
 
 EVENT_STATUSES = {
     "DOCUMENT_SENT": "Sent",
@@ -25,13 +24,13 @@ CONTRACT_EVENT_STATUSES = {
 
 def get_contract_status_for_event(event: str) -> str | None:
     return CONTRACT_EVENT_STATUSES.get(event)
-
 STATUS_ORDER = {
     "Draft": 0,
     "Sent": 1,
     "In Progress": 2,
     "Completed": 3,
 }
+
 
 def update_contract_status_for_event(signature_request, event: str) -> None:
     allowed_statuses = {
@@ -63,6 +62,7 @@ def update_contract_status_for_event(signature_request, event: str) -> None:
 
     contract.contract_status = target_status
     contract.save(ignore_permissions=True)
+
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 def receive_documenso_webhook() -> dict:
@@ -108,20 +108,32 @@ def receive_documenso_webhook() -> dict:
     if len(requests) != 1:
         return {"success": True, "ignored": True}
     signature_request = frappe.get_doc("Signature Request", requests[0].name)
+
     if signature_request.status in ("Completed", "Rejected", "Cancelled", "Failed"):
-        return {"success": True, "ignored": True}
+        if not (
+            event == "DOCUMENT_COMPLETED"
+            and signature_request.status == "Completed"
+            and not signature_request.signed_document
+        ):
+            return {"success": True, "ignored": True}
+
     current_order = STATUS_ORDER.get(signature_request.status, -1)
     target_order = STATUS_ORDER.get(target_status, -1)
+
     if target_status in ("Sent", "In Progress", "Completed"):
         if target_order < current_order:
             return {"success": True, "ignored": True}
     signature_request.status = target_status
+
     if event == "DOCUMENT_SENT" and not signature_request.sent_on:
         signature_request.sent_on = now_datetime()
+
     if event == "DOCUMENT_COMPLETED":
         signature_request.completed_on = now_datetime()
+        retrieve_signed_pdf(signature_request)
     signature_request.save(ignore_permissions=True)
     update_contract_status_for_event(signature_request, event)
+
     return {
         "success": True,
         "status": signature_request.status,
