@@ -14,6 +14,17 @@ EVENT_STATUSES = {
     "DOCUMENT_REJECTED": "Rejected",
     "DOCUMENT_CANCELLED": "Cancelled",
 }
+CONTRACT_EVENT_STATUSES = {
+    "DOCUMENT_SENT": "Sent for Signature",
+    "DOCUMENT_SIGNED": "Partially Signed",
+    "DOCUMENT_COMPLETED": "Executed",
+    "DOCUMENT_REJECTED": "Rejected",
+    "DOCUMENT_CANCELLED": "Cancelled",
+}
+
+
+def get_contract_status_for_event(event: str) -> str | None:
+    return CONTRACT_EVENT_STATUSES.get(event)
 
 STATUS_ORDER = {
     "Draft": 0,
@@ -22,6 +33,36 @@ STATUS_ORDER = {
     "Completed": 3,
 }
 
+def update_contract_status_for_event(signature_request, event: str) -> None:
+    allowed_statuses = {
+        "DOCUMENT_SENT": ("Approved", "Sent for Signature"),
+        "DOCUMENT_SIGNED": (
+            "Approved",
+            "Sent for Signature",
+            "Partially Signed",
+        ),
+        "DOCUMENT_COMPLETED": (
+            "Approved",
+            "Sent for Signature",
+            "Partially Signed",
+            "Executed",
+        ),
+        "DOCUMENT_REJECTED": ("Approved", "Sent for Signature", "Partially Signed"),
+        "DOCUMENT_CANCELLED": ("Approved", "Sent for Signature", "Partially Signed"),
+    }
+
+    target_status = get_contract_status_for_event(event)
+
+    if not target_status:
+        return
+
+    contract = frappe.get_doc("Contract", signature_request.contract)
+
+    if contract.contract_status not in allowed_statuses[event]:
+        return
+
+    contract.contract_status = target_status
+    contract.save(ignore_permissions=True)
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 def receive_documenso_webhook() -> dict:
@@ -66,29 +107,21 @@ def receive_documenso_webhook() -> dict:
 
     if len(requests) != 1:
         return {"success": True, "ignored": True}
-
     signature_request = frappe.get_doc("Signature Request", requests[0].name)
-
     if signature_request.status in ("Completed", "Rejected", "Cancelled", "Failed"):
         return {"success": True, "ignored": True}
-
     current_order = STATUS_ORDER.get(signature_request.status, -1)
     target_order = STATUS_ORDER.get(target_status, -1)
-
     if target_status in ("Sent", "In Progress", "Completed"):
         if target_order < current_order:
             return {"success": True, "ignored": True}
-
     signature_request.status = target_status
-
     if event == "DOCUMENT_SENT" and not signature_request.sent_on:
         signature_request.sent_on = now_datetime()
-
     if event == "DOCUMENT_COMPLETED":
         signature_request.completed_on = now_datetime()
-
     signature_request.save(ignore_permissions=True)
-
+    update_contract_status_for_event(signature_request, event)
     return {
         "success": True,
         "status": signature_request.status,
