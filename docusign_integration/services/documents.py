@@ -163,6 +163,12 @@ def build_two_signer_payload(
     return {
         "type": "DOCUMENT",
         "title": document_title,
+        "meta": {
+            "signingOrder": "SEQUENTIAL",
+            "distributionMethod": "EMAIL",
+            "timezone": "Asia/Kolkata",
+            "dateFormat": "yyyy-MM-dd hh:mm a",
+        },
         "recipients": [
             {
                 "name": signer_one_name,
