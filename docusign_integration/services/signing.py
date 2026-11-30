@@ -1,4 +1,3 @@
-
 import json
 import frappe
 from frappe.utils.data import parse_json
