@@ -1,40 +1,119 @@
-### Docusign Integration
 
-Integrates Frappe Contract Management with Documenso for electronic signature requests, signer tracking, webhook processing, and signed document management.
+# Docusign Integration
 
-### Installation
+A Frappe application that integrates Documenso with a Contract Lifecycle Management (CLM) system to support electronic signatures and document workflows.
 
-You can install this app using the [bench](https://github.com/frappe/bench) CLI:
+## Features
 
-```bash
-cd $PATH_TO_YOUR_BENCH
-bench get-app $URL_OF_THIS_REPO --branch develop
-bench install-app docusign_integration
+- Documenso API integration and authentication.
+- Centralized API request helpers.
+- PDF document preparation and upload.
+- Two-signer sequential signing workflow.
+- Signing field validation and positioning.
+- Documenso envelope creation.
+- Separate envelope distribution for signing.
+- Manual signature status synchronization.
+- Webhook event handling.
+- Retrieval of completed signed documents.
+
+## Integration Workflow
+
+1. Configure the Documenso API URL and API key in Documenso Settings.
+2. Create a Contract and Contract Version in the Contract Management app.
+3. Create a Signature Request.
+4. Open the signing editor and place the signature and date fields.
+5. Save the signing layout.
+6. Click **Create Documenso Envelope**.
+7. Review the envelope and recipient details.
+8. Click **Distribute for Signing** to send invitations.
+9. Use **Sync Status** to manually retrieve the latest envelope status.
+10. Once webhook configuration is complete, Documenso events can automatically update the Signature Request and retrieve the signed document.
+
+## Two-Signer Workflow
+
+The current implementation supports two sequential signers:
+
+1. Contract Owner
+2. Counterparty
+
+Each signer has a signature field and a date field.
+
+The current signing layout validation supports the four required fields on page 1.
+
+## Configuration
+
+Open the **Documenso Settings** DocType in Frappe Desk and configure:
+
+- Documenso API URL
+- API Key
+- Integration enabled status
+- Webhook Secret
+
+Store credentials securely using Frappe password fields. Never hard-code API keys or webhook secrets in the source code.
+
+## Webhook Configuration
+
+The application includes a webhook receiver for processing Documenso events.
+
+Webhook setup is not yet fully configured or verified in the development environment.
+
+The remaining steps are:
+
+1. Configure a public HTTPS endpoint for the local Frappe site.
+2. Configure the webhook URL in Documenso.
+3. Configure the matching webhook secret.
+4. Subscribe to the required completion event.
+5. Test automatic status updates and signed PDF retrieval.
+
+## Main Application Structure
+
+```text
+docusign_integration/
+├── docusign_integration/
+│   ├── doctype/
+│   │   └── documenso_settings/
+│   ├── page/
+│   │   └── signing_editor/
+│   └── services/
+│       ├── api.py
+│       ├── distribution.py
+│       ├── documents.py
+│       ├── envelopes.py
+│       ├── signing.py
+│       └── webhooks.py
+└── ...
 ```
 
-### Contributing
+## Installation
 
-This app uses `pre-commit` for code formatting and linting. Please [install pre-commit](https://pre-commit.com/#installation) and enable it for this repository:
+From an existing Frappe bench:
 
 ```bash
-cd apps/docusign_integration
-pre-commit install
+bench get-app <repository-url>
+bench --site <site-name> install-app docusign_integration
 ```
 
-Pre-commit is configured to use the following tools for checking and formatting your code:
+After pulling code changes:
 
-- ruff
-- eslint
-- prettier
-- pyupgrade
-### CI
+```bash
+bench --site <site-name> migrate
+bench build
+```
 
-This app can use GitHub Actions for CI. The following workflows are configured:
+## Development Notes
 
-- CI: Installs this app and runs unit tests on every push to `develop` branch.
-- Linters: Runs [Frappe Semgrep Rules](https://github.com/frappe/semgrep-rules) and [pip-audit](https://pypi.org/project/pip-audit/) on every pull request.
+- Keep Documenso API operations in focused service modules.
+- Use Frappe-supported request and JSON parsing helpers.
+- Validate permissions before modifying Signature Requests.
+- Keep credentials out of Git.
+- Test envelope creation, distribution, manual synchronization, and webhook handling when changing the integration.
 
+## Related Application
 
-### License
+This app works with the `contract_management` Frappe application.
 
-mit
+Both applications should be installed on the same Frappe site to use the complete contract-signing workflow.
+
+## License
+
+MIT
