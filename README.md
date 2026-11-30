@@ -1,6 +1,6 @@
 ## Project Demo
 
-Watch the demonstration of the Contract Lifecycle Management application:
+Watch the demonstration of the Documenso integration within the Contract Lifecycle Management application:
 
 [**View CLM Project Demo on Google Drive**](https://drive.google.com/drive/folders/1s5wD5Ai_gyHXCnEG7eJGt0ocyg4Ny2kt?usp=drive_link)
 
