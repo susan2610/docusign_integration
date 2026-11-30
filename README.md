@@ -1,3 +1,10 @@
+## Project Demo
+
+Watch the demonstration of the Contract Lifecycle Management application:
+
+[**View CLM Project Demo on Google Drive**](https://drive.google.com/drive/folders/1s5wD5Ai_gyHXCnEG7eJGt0ocyg4Ny2kt?usp=drive_link)
+
+The demo covers the contract management workflow, document and version management, review and approval processes, and electronic signature integration.
 
 # Docusign Integration
 
