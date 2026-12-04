@@ -1,22 +1,25 @@
+
 import hmac
+
 import frappe
 from frappe.utils import now_datetime
 from frappe.utils.data import parse_json
-from .documents import retrieve_signed_pdf
+
+from .completion import complete_signature_request
+
 
 EVENT_STATUSES = {
     "DOCUMENT_SENT": "Sent",
     "DOCUMENT_OPENED": "In Progress",
     "DOCUMENT_SIGNED": "In Progress",
     "DOCUMENT_RECIPIENT_COMPLETED": "In Progress",
-    "DOCUMENT_COMPLETED": "Completed",
     "DOCUMENT_REJECTED": "Rejected",
     "DOCUMENT_CANCELLED": "Cancelled",
 }
+
 CONTRACT_EVENT_STATUSES = {
     "DOCUMENT_SENT": "Sent for Signature",
     "DOCUMENT_SIGNED": "Partially Signed",
-    "DOCUMENT_COMPLETED": "Executed",
     "DOCUMENT_REJECTED": "Rejected",
     "DOCUMENT_CANCELLED": "Cancelled",
 }
@@ -24,6 +27,8 @@ CONTRACT_EVENT_STATUSES = {
 
 def get_contract_status_for_event(event: str) -> str | None:
     return CONTRACT_EVENT_STATUSES.get(event)
+
+
 STATUS_ORDER = {
     "Draft": 0,
     "Sent": 1,
@@ -33,27 +38,17 @@ STATUS_ORDER = {
 
 
 def update_contract_status_for_event(signature_request, event: str) -> None:
-    allowed_statuses = {
-        "DOCUMENT_SENT": ("Approved", "Sent for Signature"),
-        "DOCUMENT_SIGNED": (
-            "Approved",
-            "Sent for Signature",
-            "Partially Signed",
-        ),
-        "DOCUMENT_COMPLETED": (
-            "Approved",
-            "Sent for Signature",
-            "Partially Signed",
-            "Executed",
-        ),
-        "DOCUMENT_REJECTED": ("Approved", "Sent for Signature", "Partially Signed"),
-        "DOCUMENT_CANCELLED": ("Approved", "Sent for Signature", "Partially Signed"),
-    }
-
     target_status = get_contract_status_for_event(event)
 
     if not target_status:
         return
+
+    allowed_statuses = {
+        "DOCUMENT_SENT": ("Approved", "Sent for Signature"),
+        "DOCUMENT_SIGNED": ("Approved", "Sent for Signature", "Partially Signed"),
+        "DOCUMENT_REJECTED": ("Approved", "Sent for Signature", "Partially Signed"),
+        "DOCUMENT_CANCELLED": ("Approved", "Sent for Signature", "Partially Signed"),
+    }
 
     contract = frappe.get_doc("Contract", signature_request.contract)
 
@@ -75,7 +70,10 @@ def receive_documenso_webhook() -> dict:
     if not expected_secret or not hmac.compare_digest(
         provided_secret, expected_secret
     ):
-        frappe.throw("Invalid Documenso webhook secret.", frappe.PermissionError)
+        frappe.throw(
+            "Invalid Documenso webhook secret.",
+            frappe.PermissionError,
+        )
 
     body = parse_json(request.get_data(as_text=True))
 
@@ -88,12 +86,10 @@ def receive_documenso_webhook() -> dict:
     if not isinstance(payload, dict):
         frappe.throw("Invalid webhook payload.")
 
-    target_status = EVENT_STATUSES.get(event)
-
-    if not target_status:
-        return {"success": True, "ignored": True}
-
     envelope_id = payload.get("envelopeId")
+
+    if event not in EVENT_STATUSES and event != "DOCUMENT_COMPLETED":
+        return {"success": True, "ignored": True}
 
     if not envelope_id:
         frappe.throw("Webhook payload is missing the envelope ID.")
@@ -107,30 +103,41 @@ def receive_documenso_webhook() -> dict:
 
     if len(requests) != 1:
         return {"success": True, "ignored": True}
-    signature_request = frappe.get_doc("Signature Request", requests[0].name)
 
-    if signature_request.status in ("Completed", "Rejected", "Cancelled", "Failed"):
-        if not (
-            event == "DOCUMENT_COMPLETED"
-            and signature_request.status == "Completed"
-            and not signature_request.signed_document
-        ):
-            return {"success": True, "ignored": True}
+    signature_request = frappe.get_doc(
+        "Signature Request", requests[0].name
+    )
+
+    if event == "DOCUMENT_COMPLETED":
+        result = complete_signature_request(signature_request)
+
+        return {
+            "success": True,
+            "status": result["signature_request_status"],
+            "contract_status": result["contract_status"],
+        }
+
+    if signature_request.status in (
+        "Completed",
+        "Rejected",
+        "Cancelled",
+        "Failed",
+    ):
+        return {"success": True, "ignored": True}
+
+    target_status = EVENT_STATUSES[event]
 
     current_order = STATUS_ORDER.get(signature_request.status, -1)
     target_order = STATUS_ORDER.get(target_status, -1)
 
-    if target_status in ("Sent", "In Progress", "Completed"):
-        if target_order < current_order:
-            return {"success": True, "ignored": True}
+    if target_order < current_order:
+        return {"success": True, "ignored": True}
+
     signature_request.status = target_status
 
     if event == "DOCUMENT_SENT" and not signature_request.sent_on:
         signature_request.sent_on = now_datetime()
 
-    if event == "DOCUMENT_COMPLETED":
-        signature_request.completed_on = now_datetime()
-        retrieve_signed_pdf(signature_request)
     signature_request.save(ignore_permissions=True)
     update_contract_status_for_event(signature_request, event)
 

@@ -1,6 +1,9 @@
 import frappe
 from frappe.utils import now_datetime
+
 from .api import send_get_request, send_post_request
+from .completion import complete_signature_request
+
 
 @frappe.whitelist(methods=["POST"])
 def distribute_envelope_for_signature_request(signature_request_name: str) -> dict:
@@ -30,6 +33,7 @@ def distribute_envelope_for_signature_request(signature_request_name: str) -> di
         "response": response,
     }
 
+
 @frappe.whitelist(methods=["POST"])
 def sync_signature_request_status(signature_request_name: str) -> dict:
     request = frappe.get_doc("Signature Request", signature_request_name)
@@ -38,17 +42,22 @@ def sync_signature_request_status(signature_request_name: str) -> dict:
     if not request.document_id:
         frappe.throw("No Documenso envelope is linked to this signature request.")
 
-    response = send_get_request(f"envelope/{request.document_id}")
+    response = send_get_request(
+        f"envelope/{request.document_id}"
+    )
 
     if response.get("id") != request.document_id:
-        frappe.throw("The Documenso envelope ID does not match this signature request.")
+        frappe.throw("The Documenso envelope ID does not match.")
 
     envelope_status = response.get("status")
 
     if envelope_status == "COMPLETED":
-        request.status = "Completed"
-        request.completed_on = now_datetime()
-        request.save()
+        result = complete_signature_request(request)
+        return {
+            "success": True,
+            "envelope_status": envelope_status,
+            **result,
+        }
 
     return {
         "success": True,

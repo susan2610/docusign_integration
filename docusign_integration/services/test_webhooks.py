@@ -1,4 +1,3 @@
-
 import unittest
 from unittest.mock import Mock, patch
 
@@ -24,10 +23,9 @@ class TestContractStatusMapping(unittest.TestCase):
             "Partially Signed",
         )
 
-    def test_document_completed(self):
-        self.assertEqual(
-            get_contract_status_for_event("DOCUMENT_COMPLETED"),
-            "Executed",
+    def test_document_completed_uses_completion_service(self):
+        self.assertIsNone(
+            get_contract_status_for_event("DOCUMENT_COMPLETED")
         )
 
     def test_document_rejected(self):
@@ -73,6 +71,7 @@ class TestContractStatusSynchronization(unittest.TestCase):
         update_contract_status_for_event(
             self.signature_request, "DOCUMENT_SIGNED"
         )
+
         self.assertEqual(
             self.contract.contract_status, "Partially Signed"
         )
@@ -80,19 +79,20 @@ class TestContractStatusSynchronization(unittest.TestCase):
             ignore_permissions=True
         )
 
-    def test_completed_event_updates_contract(self):
+    def test_completed_event_does_not_directly_update_contract(self):
         update_contract_status_for_event(
             self.signature_request, "DOCUMENT_COMPLETED"
         )
-        self.assertEqual(self.contract.contract_status, "Executed")
-        self.contract.save.assert_called_once_with(
-            ignore_permissions=True
+
+        self.assertEqual(
+            self.contract.contract_status, "Sent for Signature"
         )
+        self.contract.save.assert_not_called()
 
     def test_active_contract_is_not_changed(self):
         self.contract.contract_status = "Active"
         update_contract_status_for_event(
-            self.signature_request, "DOCUMENT_COMPLETED"
+            self.signature_request, "DOCUMENT_SIGNED"
         )
         self.assertEqual(self.contract.contract_status, "Active")
         self.contract.save.assert_not_called()
@@ -100,7 +100,7 @@ class TestContractStatusSynchronization(unittest.TestCase):
     def test_expired_contract_is_not_changed(self):
         self.contract.contract_status = "Expired"
         update_contract_status_for_event(
-            self.signature_request, "DOCUMENT_COMPLETED"
+            self.signature_request, "DOCUMENT_SIGNED"
         )
         self.assertEqual(self.contract.contract_status, "Expired")
         self.contract.save.assert_not_called()
@@ -108,7 +108,7 @@ class TestContractStatusSynchronization(unittest.TestCase):
     def test_terminated_contract_is_not_changed(self):
         self.contract.contract_status = "Terminated"
         update_contract_status_for_event(
-            self.signature_request, "DOCUMENT_COMPLETED"
+            self.signature_request, "DOCUMENT_SIGNED"
         )
         self.assertEqual(self.contract.contract_status, "Terminated")
         self.contract.save.assert_not_called()
@@ -122,7 +122,7 @@ class TestContractStatusSynchronization(unittest.TestCase):
     def test_draft_contract_is_not_changed(self):
         self.contract.contract_status = "Draft"
         update_contract_status_for_event(
-            self.signature_request, "DOCUMENT_COMPLETED"
+            self.signature_request, "DOCUMENT_SIGNED"
         )
         self.assertEqual(self.contract.contract_status, "Draft")
         self.contract.save.assert_not_called()
@@ -141,95 +141,76 @@ class TestContractStatusSynchronization(unittest.TestCase):
 
 
 class TestCompletedWebhook(unittest.TestCase):
-    @patch(
-        "docusign_integration.services.webhooks.update_contract_status_for_event"
-    )
-    @patch("docusign_integration.services.webhooks.now_datetime")
-    @patch("docusign_integration.services.webhooks.retrieve_signed_pdf")
-    @patch("docusign_integration.services.webhooks.frappe.get_doc")
-    @patch("docusign_integration.services.webhooks.frappe.get_all")
-    @patch("docusign_integration.services.webhooks.frappe.get_single")
-    def test_completed_event_retrieves_signed_pdf(
-        self,
-        get_single,
-        get_all,
-        get_doc,
-        retrieve_pdf,
-        now_datetime,
-        update_contract,
-    ):
-        request = Mock()
-        request.headers = {"X-Documenso-Secret": "test-secret"}
-        request.get_data.return_value = (
+    def setUp(self):
+        self.request = Mock()
+        self.request.headers = {
+            "X-Documenso-Secret": "test-secret"
+        }
+        self.request.get_data.return_value = (
             '{"event": "DOCUMENT_COMPLETED", '
             '"payload": {"envelopeId": "ENV-001"}}'
         )
-        frappe.local.request = request
+        frappe.local.request = self.request
 
-        settings = Mock()
-        settings.get_password.return_value = "test-secret"
-        get_single.return_value = settings
+        self.settings = Mock()
+        self.settings.get_password.return_value = "test-secret"
 
-        request_row = Mock()
-        request_row.name = "SR-001"
-        get_all.return_value = [request_row]
+        self.request_row = Mock()
+        self.request_row.name = "SR-001"
 
-        signature_request = Mock()
-        signature_request.status = "In Progress"
-        signature_request.signed_document = None
-        signature_request.sent_on = None
-        get_doc.return_value = signature_request
+        self.signature_request = Mock()
+        self.signature_request.status = "In Progress"
+        self.signature_request.contract = "CON-001"
 
+        self.get_single = patch(
+            "docusign_integration.services.webhooks.frappe.get_single",
+            return_value=self.settings,
+        ).start()
+        self.addCleanup(
+            patch.stopall
+        )
+
+        self.get_all = patch(
+            "docusign_integration.services.webhooks.frappe.get_all",
+            return_value=[self.request_row],
+        ).start()
+
+        self.get_doc = patch(
+            "docusign_integration.services.webhooks.frappe.get_doc",
+            return_value=self.signature_request,
+        ).start()
+
+        self.complete_request = patch(
+            "docusign_integration.services.webhooks.complete_signature_request",
+            return_value={
+                "success": True,
+                "signature_request_status": "Completed",
+                "contract_status": "Active",
+                "signed_document": "/private/files/SR-001-signed.pdf",
+            },
+        ).start()
+
+    def test_completed_event_uses_completion_service(self):
         result = receive_documenso_webhook()
 
+        self.assertTrue(result["success"])
         self.assertEqual(result["status"], "Completed")
-        retrieve_pdf.assert_called_once_with(signature_request)
-        signature_request.save.assert_called_once_with(
-            ignore_permissions=True
-        )
-        update_contract.assert_called_once_with(
-            signature_request, "DOCUMENT_COMPLETED"
+        self.assertEqual(result["contract_status"], "Active")
+
+        self.complete_request.assert_called_once_with(
+            self.signature_request
         )
 
-    @patch(
-        "docusign_integration.services.webhooks.update_contract_status_for_event"
-    )
-    @patch("docusign_integration.services.webhooks.retrieve_signed_pdf")
-    @patch("docusign_integration.services.webhooks.frappe.get_doc")
-    @patch("docusign_integration.services.webhooks.frappe.get_all")
-    @patch("docusign_integration.services.webhooks.frappe.get_single")
-    def test_duplicate_completed_event_does_not_retrieve_signed_pdf(
-        self,
-        get_single,
-        get_all,
-        get_doc,
-        retrieve_pdf,
-        update_contract,
-    ):
-        request = Mock()
-        request.headers = {"X-Documenso-Secret": "test-secret"}
-        request.get_data.return_value = (
-            '{"event": "DOCUMENT_COMPLETED", '
-            '"payload": {"envelopeId": "ENV-001"}}'
+    def test_duplicate_completed_event_uses_idempotent_service(self):
+        self.signature_request.status = "Completed"
+        self.signature_request.signed_document = (
+            "/private/files/SR-001-signed.pdf"
         )
-        frappe.local.request = request
-
-        settings = Mock()
-        settings.get_password.return_value = "test-secret"
-        get_single.return_value = settings
-
-        request_row = Mock()
-        request_row.name = "SR-001"
-        get_all.return_value = [request_row]
-
-        signature_request = Mock()
-        signature_request.status = "Completed"
-        signature_request.signed_document = "/private/files/SR-001-signed.pdf"
-        get_doc.return_value = signature_request
 
         result = receive_documenso_webhook()
 
-        self.assertTrue(result["ignored"])
-        retrieve_pdf.assert_not_called()
-        signature_request.save.assert_not_called()
-        update_contract.assert_not_called()
+        self.assertTrue(result["success"])
+        self.assertEqual(result["status"], "Completed")
+        self.complete_request.assert_called_once_with(
+            self.signature_request
+        )
