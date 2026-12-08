@@ -56,10 +56,28 @@ def download_signed_pdf(item_id: str) -> bytes:
 
     return pdf_content
 
-
 def save_signed_pdf(signature_request, pdf_content: bytes) -> str:
     if signature_request.signed_document:
-        return signature_request.signed_document
+        file_name = frappe.db.get_value(
+            "File",
+            {"file_url": signature_request.signed_document},
+            "name",
+        )
+
+        if file_name:
+            file_doc = frappe.get_doc("File", file_name)
+
+            if os.path.isfile(file_doc.get_full_path()):
+                return file_doc.file_url
+
+            file_doc.flags.new_file = True
+            file_doc.save_file(
+                content=pdf_content,
+                ignore_existing_file_check=True,
+                overwrite=True,
+            )
+
+            return file_doc.file_url
 
     file_doc = save_file(
         fname=f"{signature_request.name}-signed.pdf",
@@ -76,7 +94,17 @@ def save_signed_pdf(signature_request, pdf_content: bytes) -> str:
 
 def retrieve_signed_pdf(signature_request) -> str:
     if signature_request.signed_document:
-        return signature_request.signed_document
+        file_name = frappe.db.get_value(
+            "File",
+            {"file_url": signature_request.signed_document},
+            "name",
+        )
+
+        if file_name:
+            file_doc = frappe.get_doc("File", file_name)
+
+            if os.path.isfile(file_doc.get_full_path()):
+                return file_doc.file_url
 
     if not signature_request.document_id:
         frappe.throw("The Signature Request does not have a Documenso envelope ID.")
