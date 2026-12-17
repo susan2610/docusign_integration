@@ -10,12 +10,15 @@ class TestCompleteSignatureRequest(unittest.TestCase):
     def setUp(self):
         self.signature_request = Mock()
         self.signature_request.name = "SR-001"
+        self.signature_request.contract_amendment = None
         self.signature_request.document_id = "ENV-001"
         self.signature_request.contract = "CON-001"
         self.signature_request.status = "In Progress"
         self.signature_request.signed_document = None
 
         self.contract = Mock()
+        self.amendment = Mock()
+        self.amendment.status = "Sent for Signature"
         self.contract.contract_status = "Sent for Signature"
 
         get_doc_patcher = patch(
@@ -61,6 +64,8 @@ class TestCompleteSignatureRequest(unittest.TestCase):
             return self.signature_request
         if doctype == "Contract":
             return self.contract
+        if doctype == "Contract Amendment":
+            return self.amendment
         raise AssertionError(f"Unexpected DocType: {doctype}")
 
     def attach_signed_pdf(self, signature_request):
@@ -68,8 +73,13 @@ class TestCompleteSignatureRequest(unittest.TestCase):
         return signature_request.signed_document
 
     def apply_workflow_action(self, contract, action):
-        if action == "Complete Signing":
-            contract.contract_status = "Executed"
+        if action == "Send for Signature":
+            contract.contract_status = "Sent for Signature"
+        elif action == "Complete Signing":
+            if contract is self.amendment:
+                contract.status = "Executed"
+            else:
+                contract.contract_status = "Executed"
         elif action == "Activate Contract":
             contract.contract_status = "Active"
 
@@ -85,7 +95,9 @@ class TestCompleteSignatureRequest(unittest.TestCase):
         )
 
         self.retrieve_pdf.assert_called_once_with(self.signature_request)
-        self.signature_request.save.assert_called_once()
+        self.assertEqual(self.signature_request.save.call_count, 2)
+        self.signature_request.save.assert_any_call(ignore_permissions=True)
+        self.signature_request.save.assert_any_call()
         self.assertEqual(
             self.signature_request.completed_on,
             "2026-12-04 12:00:00",
@@ -94,6 +106,23 @@ class TestCompleteSignatureRequest(unittest.TestCase):
         self.assertEqual(
             [call.args[1] for call in self.apply_workflow.call_args_list],
             ["Complete Signing", "Activate Contract"],
+        )
+
+    def test_completes_contract_from_approved_status(self):
+        self.contract.contract_status = "Approved"
+
+        result = complete_signature_request(self.signature_request)
+
+        self.assertTrue(result["success"])
+        self.assertEqual(result["contract_status"], "Active")
+
+        self.assertEqual(
+            [call.args[1] for call in self.apply_workflow.call_args_list],
+            [
+                "Send for Signature",
+                "Complete Signing",
+                "Activate Contract",
+            ],
         )
 
     def test_rejects_incorrect_envelope_id(self):
@@ -145,6 +174,45 @@ class TestCompleteSignatureRequest(unittest.TestCase):
         self.signature_request.save.assert_not_called()
         self.apply_workflow.assert_not_called()
 
+    def test_successfully_completes_amendment(self):
+        self.signature_request.contract_amendment = "CA-001"
+
+        result = complete_signature_request(self.signature_request)
+
+        self.assertTrue(result["success"])
+        self.assertEqual(result["signature_request_status"], "Completed")
+        self.assertEqual(result["amendment_status"], "Executed")
+        self.assertEqual(
+            result["signed_document"],
+            "/private/files/SR-001-signed.pdf",
+        )
+
+        self.assertEqual(
+            self.amendment.document,
+            "/private/files/SR-001-signed.pdf",
+        )
+        self.amendment.save.assert_called_once()
+        self.apply_workflow.assert_called_once_with(
+            self.amendment, "Complete Signing"
+        )
+
+    def test_duplicate_amendment_completion_does_not_repeat_workflow(self):
+        self.signature_request.contract_amendment = "CA-001"
+        self.signature_request.status = "Completed"
+        self.signature_request.signed_document = (
+            "/private/files/SR-001-signed.pdf"
+        )
+        self.amendment.status = "Executed"
+
+        result = complete_signature_request(self.signature_request)
+
+        self.assertTrue(result["success"])
+        self.assertEqual(result["amendment_status"], "Executed")
+        self.assertEqual(result["signature_request_status"], "Completed")
+
+        self.signature_request.save.assert_not_called()
+        self.amendment.save.assert_not_called()
+        self.apply_workflow.assert_not_called()
 
 if __name__ == "__main__":
     unittest.main()

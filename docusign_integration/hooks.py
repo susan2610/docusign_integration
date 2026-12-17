@@ -305,3 +305,10 @@ require_type_annotated_api_methods = True
 # List of apps whose translatable strings should be excluded from this app's translations.
 # ignore_translatable_strings_from = []
 
+
+workflow_methods = [
+    {
+        "name": "Start Documenso Signing",
+        "method": "docusign_integration.services.distribution.start_documenso_signing",
+    }
+]

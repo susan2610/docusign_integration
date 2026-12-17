@@ -56,28 +56,10 @@ def download_signed_pdf(item_id: str) -> bytes:
 
     return pdf_content
 
+
 def save_signed_pdf(signature_request, pdf_content: bytes) -> str:
     if signature_request.signed_document:
-        file_name = frappe.db.get_value(
-            "File",
-            {"file_url": signature_request.signed_document},
-            "name",
-        )
-
-        if file_name:
-            file_doc = frappe.get_doc("File", file_name)
-
-            if os.path.isfile(file_doc.get_full_path()):
-                return file_doc.file_url
-
-            file_doc.flags.new_file = True
-            file_doc.save_file(
-                content=pdf_content,
-                ignore_existing_file_check=True,
-                overwrite=True,
-            )
-
-            return file_doc.file_url
+        return signature_request.signed_document
 
     file_doc = save_file(
         fname=f"{signature_request.name}-signed.pdf",
@@ -91,20 +73,9 @@ def save_signed_pdf(signature_request, pdf_content: bytes) -> str:
     signature_request.signed_document = file_doc.file_url
     return file_doc.file_url
 
-
 def retrieve_signed_pdf(signature_request) -> str:
     if signature_request.signed_document:
-        file_name = frappe.db.get_value(
-            "File",
-            {"file_url": signature_request.signed_document},
-            "name",
-        )
-
-        if file_name:
-            file_doc = frappe.get_doc("File", file_name)
-
-            if os.path.isfile(file_doc.get_full_path()):
-                return file_doc.file_url
+        return signature_request.signed_document
 
     if not signature_request.document_id:
         frappe.throw("The Signature Request does not have a Documenso envelope ID.")
@@ -160,10 +131,12 @@ def upload_pdf_for_signing(file_url: str, payload: dict) -> dict:
     except HTTPError:
         error_response = parse_json(response.text)
         frappe.throw(
-            error_response.get("message", "Documenso API request failed.")
+            f"Documenso API error ({response.status_code}): {response.text}"
         )
 
     return parse_json(response.text)
+
+
 
 
 def build_two_signer_payload(
@@ -172,51 +145,45 @@ def build_two_signer_payload(
     signer_one_email: str,
     signer_two_name: str,
     signer_two_email: str,
-    signer_one_signature_position: dict,
-    signer_one_date_position: dict,
-    signer_two_signature_position: dict,
-    signer_two_date_position: dict,
+    signing_fields: list,
 ) -> dict:
-    def build_field(field_type: str, position: dict) -> dict:
-        return {
+    signer_fields = {1: [], 2: []}
+
+    for field in signing_fields:
+        signer = field["signer"]
+        signer_fields[signer].append({
             "identifier": 0,
-            "type": field_type,
-            "page": position["page"],
-            "positionX": position["x"],
-            "positionY": position["y"],
-            "width": position["width"],
-            "height": position["height"],
-        }
+            "type": field["type"],
+            "page": field["page"],
+            "positionX": field["x"],
+            "positionY": field["y"],
+            "width": field["width"],
+            "height": field["height"],
+        })
 
     return {
         "type": "DOCUMENT",
         "title": document_title,
-        "meta": {
-            "signingOrder": "SEQUENTIAL",
-            "distributionMethod": "EMAIL",
-            "timezone": "Asia/Kolkata",
-            "dateFormat": "yyyy-MM-dd hh:mm a",
-        },
         "recipients": [
             {
                 "name": signer_one_name,
                 "email": signer_one_email,
                 "role": "SIGNER",
                 "signingOrder": 1,
-                "fields": [
-                    build_field("SIGNATURE", signer_one_signature_position),
-                    build_field("DATE", signer_one_date_position),
-                ],
+                "fields": signer_fields[1],
             },
             {
                 "name": signer_two_name,
                 "email": signer_two_email,
                 "role": "SIGNER",
                 "signingOrder": 2,
-                "fields": [
-                    build_field("SIGNATURE", signer_two_signature_position),
-                    build_field("DATE", signer_two_date_position),
-                ],
+                "fields": signer_fields[2],
             },
         ],
+        "meta": {
+            "signingOrder": "SEQUENTIAL",
+            "distributionMethod": "EMAIL",
+            "timezone": "Asia/Kolkata",
+            "dateFormat": "yyyy-MM-dd hh:mm a",
+        },
     }

@@ -57,6 +57,7 @@ class TestContractStatusMapping(unittest.TestCase):
 class TestContractStatusSynchronization(unittest.TestCase):
     def setUp(self):
         self.signature_request = Mock(contract="CON-001")
+        self.signature_request.contract_amendment = None
         self.contract = Mock()
         self.contract.contract_status = "Sent for Signature"
 

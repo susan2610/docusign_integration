@@ -38,6 +38,9 @@ STATUS_ORDER = {
 
 
 def update_contract_status_for_event(signature_request, event: str) -> None:
+    if signature_request.contract_amendment:
+        return
+
     target_status = get_contract_status_for_event(event)
 
     if not target_status:
@@ -114,7 +117,8 @@ def receive_documenso_webhook() -> dict:
         return {
             "success": True,
             "status": result["signature_request_status"],
-            "contract_status": result["contract_status"],
+            "contract_status": result.get("contract_status"),
+            "amendment_status": result.get("amendment_status"),
         }
 
     if signature_request.status in (

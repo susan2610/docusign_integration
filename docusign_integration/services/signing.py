@@ -1,4 +1,5 @@
 import json
+
 import frappe
 from frappe.utils.data import parse_json
 
@@ -16,7 +17,6 @@ def validate_signing_fields(signing_fields):
         (2, "SIGNATURE"),
         (2, "DATE"),
     }
-
     actual_fields = set()
 
     for field in signing_fields:
@@ -36,8 +36,7 @@ def validate_signing_fields(signing_fields):
 
         for key in ("x", "y", "width", "height"):
             value = field.get(key)
-
-            if not isinstance(value, (int, float)):
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
                 frappe.throw(f"Invalid {key} position.")
 
         if not (0 <= field["x"] <= 100 and 0 <= field["y"] <= 100):
@@ -59,9 +58,12 @@ def validate_signing_fields(signing_fields):
 
 
 @frappe.whitelist()
-def save_signing_fields(signature_request:str, signing_fields:str) -> dict:
+def save_signing_fields(signature_request: str, signing_fields: str) -> dict:
     if "System Manager" not in frappe.get_roles():
-        frappe.throw("You are not permitted to save signing layouts.", frappe.PermissionError)
+        frappe.throw(
+            "You are not permitted to save signing layouts.",
+            frappe.PermissionError,
+        )
 
     request = frappe.get_doc("Signature Request", signature_request)
     request.check_permission("write")
@@ -70,7 +72,6 @@ def save_signing_fields(signature_request:str, signing_fields:str) -> dict:
         frappe.throw("Signing fields can only be changed while the request is in Draft.")
 
     validated_fields = validate_signing_fields(signing_fields)
-
     request.signing_fields = json.dumps(validated_fields)
     request.save()
 
