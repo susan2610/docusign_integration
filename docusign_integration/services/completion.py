@@ -110,13 +110,8 @@ def complete_signature_request(signature_request):
             )
 
         if current_version.document != signature_request.signed_document:
-            frappe.db.set_value(
-                "Contract Version",
-                current_version.name,
-                "document",
-                signature_request.signed_document,
-                update_modified=False,
-            )
+            current_version.document = signature_request.signed_document
+            contract.save(ignore_permissions=True)
         if contract.contract_status == "Approved":
             try:
                 apply_workflow(contract, "Send for Signature")

@@ -102,6 +102,11 @@ class TestCompleteSignatureRequest(unittest.TestCase):
             result["signed_document"],
             "/private/files/SR-001-signed.pdf",
         )
+        self.assertEqual(
+            self.current_version.document,
+            "/private/files/SR-001-signed.pdf",
+        )
+        self.contract.save.assert_called_once_with(ignore_permissions=True)
 
         self.retrieve_pdf.assert_called_once_with(self.signature_request)
         self.assertEqual(self.signature_request.save.call_count, 2)
@@ -184,6 +189,7 @@ class TestCompleteSignatureRequest(unittest.TestCase):
         self.signature_request.signed_document = (
             "/private/files/SR-001-signed.pdf"
         )
+        self.current_version.document = self.signature_request.signed_document
         self.contract.contract_status = "Active"
 
         result = complete_signature_request(self.signature_request)
@@ -191,6 +197,7 @@ class TestCompleteSignatureRequest(unittest.TestCase):
         self.assertTrue(result["success"])
         self.assertEqual(result["contract_status"], "Active")
         self.signature_request.save.assert_not_called()
+        self.contract.save.assert_not_called()
         self.apply_workflow.assert_not_called()
 
     def test_rejects_non_current_contract_version(self):
