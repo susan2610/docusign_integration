@@ -1,6 +1,8 @@
 import unittest
 from unittest.mock import Mock, patch
 
+import frappe
+
 from docusign_integration.services.completion import (
     complete_signature_request,
 )
@@ -13,10 +15,17 @@ class TestCompleteSignatureRequest(unittest.TestCase):
         self.signature_request.contract_amendment = None
         self.signature_request.document_id = "ENV-001"
         self.signature_request.contract = "CON-001"
+        self.signature_request.version = "CV-001"
         self.signature_request.status = "In Progress"
         self.signature_request.signed_document = None
 
         self.contract = Mock()
+        self.current_version = Mock()
+        self.current_version.name = "CV-001"
+        self.current_version.document = "/files/contract-v1.pdf"
+        self.current_version.is_current_version = True
+        self.contract.version_history = [self.current_version]
+
         self.amendment = Mock()
         self.amendment.status = "Sent for Signature"
         self.contract.contract_status = "Sent for Signature"
@@ -138,6 +147,16 @@ class TestCompleteSignatureRequest(unittest.TestCase):
         self.signature_request.save.assert_not_called()
         self.apply_workflow.assert_not_called()
 
+    def test_rejects_missing_envelope_id(self):
+        self.signature_request.document_id = None
+
+        with self.assertRaises(frappe.ValidationError):
+            complete_signature_request(self.signature_request)
+
+        self.get_envelope.assert_not_called()
+        self.retrieve_pdf.assert_not_called()
+        self.apply_workflow.assert_not_called()
+
     def test_rejects_incomplete_envelope(self):
         self.get_envelope.return_value = {
             "id": "ENV-001",
@@ -172,6 +191,22 @@ class TestCompleteSignatureRequest(unittest.TestCase):
         self.assertTrue(result["success"])
         self.assertEqual(result["contract_status"], "Active")
         self.signature_request.save.assert_not_called()
+        self.apply_workflow.assert_not_called()
+
+    def test_rejects_non_current_contract_version(self):
+        self.current_version.is_current_version = False
+
+        with self.assertRaises(frappe.ValidationError):
+            complete_signature_request(self.signature_request)
+
+        self.apply_workflow.assert_not_called()
+
+    def test_rejects_missing_contract_version(self):
+        self.signature_request.version = "CV-MISSING"
+
+        with self.assertRaises(frappe.ValidationError):
+            complete_signature_request(self.signature_request)
+
         self.apply_workflow.assert_not_called()
 
     def test_successfully_completes_amendment(self):
